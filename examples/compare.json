@@ -1,0 +1,12 @@
+{
+  "title": "月度方案对比",
+  "inputs": {
+    "n": { "label": "每月使用次数", "initial": 8, "min": 1, "max": 30, "unit": "次" },
+    "price": { "label": "单次价格", "initial": 5, "min": 0, "unit": "元" }
+  },
+  "metrics": {
+    "按次付费": "{{round(n * price, 2)}} 元",
+    "包月差价": "{{round(n * price - 50, 2)}} 元"
+  },
+  "note": "包月 50 元。{{round(n * price - 50, 2) > 0 ? '包月更省' : round(n * price - 50, 2) < 0 ? '按次更省' : '两者同价'}}"
+}

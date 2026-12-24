@@ -1,0 +1,18 @@
+{
+  "name": "intelligent-ui-plugin",
+  "version": "0.3.0",
+  "description": "Intelligent_UI —— 用于 WorkBuddy 桌面客户端的智能交互卡片插件（滑块试算、账单分摊、表单、指标、图表）",
+  "author": {
+    "name": "Intelligent_UI"
+  },
+  "license": "MIT",
+  "keywords": ["interactive-ui", "mcp-apps", "widget", "calculator", "visualization"],
+  "mcpServers": {
+    "intelligent-ui": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${CODEBUDDY_PLUGIN_ROOT}/server/server.mjs"],
+      "defer_loading": false
+    }
+  }
+}

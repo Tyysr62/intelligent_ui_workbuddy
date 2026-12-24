@@ -1,0 +1,182 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>交互卡片生成速度上限 · Intelligent_UI</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f5f6f1;color:#192d31;font:16px/1.75 system-ui,sans-serif;max-width:1010px;padding:4vw 22px}header,section{padding:26px 4%;margin-bottom:18px;border-radius:14px;background:white}header{background:#10393d;color:white}small,summary,b{color:#096958}header small,header b{color:#85e7ca}h1,h2,h3{line-height:1.35;margin:.6em 0}h1{font-size:clamp(28px,4vw,45px)}h2{font-size:24px}h3{font-size:18px}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}td,th{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #dce5de}th,aside{background:#edf5ef}aside{padding:16px;margin:16px 0;border-left:4px solid #12816e}code,pre{overflow-wrap:anywhere;font-size:.9em}pre{white-space:pre-wrap;background:#f5f6f1;padding:12px}summary{cursor:pointer}input{width:90px;padding:7px;font:inherit}label{display:inline-block;margin:4px}output{display:block;color:#096958;font-weight:700}.scroll{overflow:auto}tr{break-inside:avoid} @media(max-width:600px){body{padding:10px}td,th{padding:6px;font-size:14px}section{padding:14px}table{min-width:550px}}@media print{body{padding:0}section{padding:0}details{display:none}h2,h3{break-after:avoid}}
+</style>
+<header><small>INTELLIGENT_UI　/　0.2.1　 ·　71db110　 ·　2026-12-24</small>
+<h1>要快 100 倍，先看哪些请求<br>可以完全省掉模型生成</h1>
+<p>当前证据不足以承诺全场景 100×。优先验证宿主能否把明确的固定任务直接送进本地工具。若必须先等模型选择工具，即使把参数缩成几个字，仍要付出排队、首个 token 和宿主调度的时间。</p>
+<b>本地实测　账单工具往返 0.114 ms　·　新建卡片约 16 ms　·　真实用户端到端耗时未知</b></header>
+<section id="verification"><small>实施复测　/　本地构建 0.2.1</small><h2>短参数已可用，100× 端到端目标尚未验证</h2>
+<p>以下为本轮修改后的结果。后续 01–05 节保留原始评估，旧路径、未实现项与时间对应基线 71db110。新版请从 <a href="README.md#目录结构">代码目录</a> 进入。服务、协议、渲染均在 src 根目录，预览与预设在 examples，安装指令在 INSTALL.md。</p>
+<div class="scroll"><table><tr><th>指标</th><th>原版</th><th>新版</th><th>含义</th></tr>
+<tr><td>账单 / 学习参数 B</td><td>886 / 840</td><td>61 / 76</td><td>带完整状态的预设，缩小 14.52× / 11.05×</td></tr>
+<tr><td>工具 p50 ms</td><td>0.114 / 0.078</td><td>0.087 / 0.062</td><td>每组 200 次，结果字节数不变</td></tr>
+<tr><td>启动 / 资源 p50 ms</td><td>50.683 / 1.370</td><td>50.934 / 1.011</td><td>单轮测量有波动，未证明启动提速</td></tr>
+<tr><td>模拟展示 p50 ms</td><td>16.2 / 16.2</td><td>16.2 / 16.1</td><td>各尝试 53 次，新版均无超时</td></tr>
+<tr><td>服务端 / HTML 字节</td><td>36,132 / 200,020</td><td>22,852 / 199,871</td><td>无新增运行依赖或常驻服务</td></tr>
+<tr><td>离线 ZIP 字节</td><td>80,490</td><td>75,667</td><td>附离线安装说明，开发文档留在仓库</td></tr></table></div>
+<p>客户端和服务端共用预设与校验。预设不匹配时继续传完整 spec。复测使用附录相同流程，将调用参数换为第 03 节的两组对象。新版在握手前就能接收结果，重复结果保留用户修改，拖动不再重复序列化同一份 spec。挂载前投递对照从 10/10 停在加载态变为 10/10 首次显示。新版浏览器回归也覆盖该顺序。</p>
+<p>类型检查、25 项测试、模拟宿主交互、预览构建、安装包逐文件比对通过。此环境无 WorkBuddy 桌面注入脚本，使用模拟握手和 ResizeObserver。未接入宿主的模型前路由，未证明真实解码 token、用户端耗时、CPU 或内存峰值下降。未安装或发布。</p></section>
+<section><small>01　/　目标与判定</small><h2>把终点定在用户能操作正确卡片的时刻</h2>
+<p>从用户发送请求开始，到正确默认值、公式和控件已显示且首次操作生效。附加说明仍须完整交付，单列整轮完成时间。占位、首字、收到工具参数都不能代替这个终点。分别看冷启动、热进程、新任务和复用任务的 p50、p95，另记失败、重试与资源峰值。</p>
+<p>设原耗时为 T，关键路径上仍须保留的耗时为 F，可缩短部分加速 r 倍，新增开销为 C。新耗时为 F + (T − F) / r + C。重叠阶段只算阻塞时间。即使 r 无限大，<b>F + C 也必须不超过 T 的 1%</b>。有 5% 不变，极限就只有 20×。</p>
+<aside><strong>用真实轨迹替换下面的假设值</strong>　单位为毫秒。默认 2 秒仅作演算，17.7 取自本机热路径各段中位数之和，非实测端到端分位数。<br>
+<label>原耗时 <input id="base" type="number" min="1" value="2000"></label><label>保留 <input id="fixed" type="number" min="0" step=".1" value="17.7"></label><label>新增 <input id="extra" type="number" min="0" value="0"></label><label>局部倍数 <input id="ratio" type="number" min="1" value="14.5"></label><output id="answer" aria-live="polite"></output></aside>
+<p>若保留当前热路径且各段串行，按 0.114 + 1.37 + 16.2 估算，原始延迟须至少约 1.77 秒才有 100× 的空间。若每次还阻塞等待进程启动，则约需 6.84 秒。二者都假定其余开销可归零，实际还需算宿主和交互确认。换宿主、复用资源或改变渲染方式后须重测。</p>
+<p>覆盖率也限制整体收益。若各请求原耗时相同，90% 命中并快 100×，其余不变，平均耗时只快 9.17×。实际应按基线耗时加权，并直接统计混合流量分位数。两个示例无法推断命中率。</p></section>
+<section><small>02　/　实测</small><h2>工具调用已很短，第一张卡的等待发生在哪里？</h2>
+<p>当前路径为宿主选择工具 → 模型写参数 → stdio 校验并回传 spec → 宿主供给 HTML、创建 iframe → 握手、接收结果 → React 挂载和本地联动。宿主可能提前启动服务或复用资源，真实顺序待采。代码库和能核对的项目测试记录里没有可配对的 WorkBuddy 发送、解码与上屏时间戳。模型耗时占比尚无实测。</p>
+<div class="scroll"><table><tr><th>本机隔离计时 · ms</th><th>样本</th><th>p50</th><th>p95</th><th>边界</th></tr>
+<tr><td>进程冷启</td><td>30</td><td>50.683</td><td>66.400</td><td>spawn 至 initialize 回包解析完</td></tr>
+<tr><td>show_ui · 账单</td><td>200</td><td>0.114</td><td>0.202</td><td>常驻进程，含两端 JSON 和管道</td></tr>
+<tr><td>show_ui · 学习</td><td>200</td><td>0.078</td><td>0.135</td><td>同上，每轮串行</td></tr>
+<tr><td>resources/read</td><td>200</td><td>1.370</td><td>2.188</td><td>含读取与传输，result 204,822 B</td></tr>
+<tr><td>新 iframe · 账单</td><td>53 次尝试</td><td>16.2</td><td>22.4</td><td>成功计时最大 101.5，另有一次超时</td></tr>
+<tr><td>新 iframe · 学习</td><td>53 次尝试</td><td>16.2</td><td>16.4</td><td>无超时，初始化请求中位 7.1</td></tr></table></div>
+<p>Node 22.22.1，Linux，Chromium Headless 158.0.8127.18。直接跑 plugin/server，server.mjs 和 widget.html 与 release/marketplace 同名文件 SHA-256 分别一致。默认 Node 18 低于项目要求。沙箱内 stdio 初始化 8 秒超时，沙箱外同一 Node 的 23 项测试全部通过，未把测试超时算作插件基线。</p>
+<p>RPC 每组先预热 20 次。浏览器在同一页面反复创建宽 680 的 srcdoc，HTML 已在内存，模拟父窗口握手后仅发真实工具结果。逐帧寻找 input 和目标文字，剔除前三轮及失败后用最近秩取分位。约 16 ms 受帧采样影响，既非纯 React 时间也非硬件极限。另抽查账单两人平分后每人 110、总额 220，学习取消数学后覆盖率 33.333 / 100。未覆盖桌面客户端实际合成、授权等待和全部控件。</p>
+<h3>先处理一个提速可能放大的时序风险</h3>
+<p><code>src/widget/index.tsx:65–119</code> 在 render 后直接启动握手，接收函数要到 useEffect 才绑定，期间可选调用会跳过结果及语言更新。<code>bridge.ts:156–177</code> 已收到结果后又会忽略后到的输入。</p>
+<p>账单另跑即时和延后 10 ms 两组，各 103 次均未超时。收到初始化请求后同步回送也通过 10/10。强制在 DOMContentLoaded 同一轮、监听已装好但 effect 未就绪时同步派送，10/10 在 180 ms 仍显示 Loading，重发后全部显示 55。这证明存在早到窗口，不能据此归因首轮超时或推算生产故障率。</p>
+<aside>建议让组件先绑定接收器，再启动一次握手，卸载时清理。若宿主可更早推送，保留单个最新有效结果与上下文，结果优先，避免无限队列。用可控事件顺序做自动测试，覆盖早到、重复、乱序、错误和卸载，禁止靠固定延时修复。</aside></section>
+<section><small>03　/　减少生成量</small><h2>把固定布局和公式交给本地，只传变化的值</h2>
+<p>对 examples 中两份原始 JSON 分离 state，固定其余字段，用短参数中的 state 还原并走 <code>src/shared/validate.ts:482–505</code>。与原文件 normalizeSpec 结果深度相等。以下均为紧凑 UTF-8 字节，短参数是实验设计，现版尚不接受。</p>
+<div class="scroll"><table><tr><th>示例</th><th>现有 {spec}</th><th>短参数</th><th>缩小</th><th>原工具 result</th></tr>
+<tr><td>bill-split.json</td><td>886 B</td><td>61 B</td><td>14.52×</td><td>1,209 B</td></tr><tr><td>study-plan.json</td><td>840 B</td><td>76 B</td><td>11.05×</td><td>1,160 B</td></tr></table></div>
+<pre>{"preset":"bill.v1","state":{"bill":200,"people":4,"tip":10}}
+{"preset":"evening.v1","state":{"math":true,"science":true,"history":false}}</pre>
+<p>本机内存中合并状态并规范化的批均值中位约 2.8 / 3.1 微秒（各 10 批预热、100 批 × 100 次，不含路由与参数验证）。固定部分紧凑表示 847 / 789 B。代价在模板维护、模型选错以及宿主兼容。即便假设解码占 90% 且 token 比例与字节同比，整体也只约 6.17× / 5.51×。只发预设名也需要一次模型决策。新增任务、不同公式或自定义学习科目不在此次等价验证内。</p>
+<h3>先确定哪条路径值得做</h3>
+<div class="scroll"><table><tr><th>顺序与改动</th><th>条件收益</th><th>最小验证与停止条件</th></tr>
+<tr><td>① 宿主直接调用</td><td>明确命令或“再次使用”由宿主交给同一工具，消掉整段模型等待。只有这类请求目前值得挑战 100×。</td><td>先查现有宿主能否从用户动作直接触发内嵌工具并附说明。用原账单参数直调，与同需求自然语言配对。若没有入口、需额外常驻进程或仍须等待模型，停止这条路线。单独报告快捷操作，不能替代自然语言验收。</td></tr>
+<tr><td>② 保留模型，缩短参数</td><td>只节省实际减少的解码 token ÷ 实测速率，扣除新提示、选择、重试成本。保留通用 spec。</td><td>只试账单。复用 show_ui，声明两种互斥输入，缺省、冲突、越界和版本错误前置拒绝。逐项核对人数上限、单位、默认值、按钮、公式。检查宿主仅发 input 时的表现。若不能保证 result 送达且无安全兼容路径，禁用短参。</td></tr>
+<tr><td>③ 省掉重复工作</td><td>同一卡片调数现场完成，已支持，新增收益为零。若实测每次冷启阻塞可省约 51 ms；若宿主已复用则为零。</td><td>核对进程 ID、initialize 和资源读取次数。只用现有连接生命周期。若资源每次都读，整段消除在本机典型仅 1.37 ms，服务端缓存还需序列化且增加驻留内存，先不做。</td></tr>
+<tr><td>④ 通用长尾</td><td>无法预知的标签、数据、业务规则仍需生成。优先减少错误重试，每少一次节省实际重试等待。</td><td>取真实失败样本按字段聚类，先改最高频歧义的工具描述和错误反馈。对比首轮成功率、总 token 和用户等待。若无重试或质量下降就停止。</td></tr></table></div>
+<p>自然语言同入口要达到 100×，还需证明能在模型前无损识别意图、单位与参数。仅允许明确且可验证的匹配，不确定时直接走原流程。当前插件清单仅声明 stdio，仓库未发现模型前路由入口。不能把新增命令、历史结果命中或省掉说明列作普通新请求的收益。</p></section>
+<section><small>04　/　结构取舍</small><h2>保留一份 UiSpec，减少中间状态和重复规则</h2>
+<p><b>建议的数据流</b>　stdio → show_ui 解析一种输入 → normalizeSpec → structuredContent.spec → Widget 适配宿主消息 → SpecBoard。预设只作为服务端静态数据，构建时从现有样例生成，按版本冻结。禁止从外部加载模板、拼接用户表达式或持久化用户状态。</p>
+<ul><li><b>合并状态转交。</b> 将 index.tsx 中外部 setter、生命周期和桥接订阅收进同一个组件。bridge.ts 只负责握手、兼容输入和结果优先级。相同规范化内容且错误集相同时复用已有视图，仍更新结果优先标志。SpecBoard.tsx 按 spec 引用复用错误详情所用序列化，避免每次拖动 stringify。用交互轨迹验证状态不重置。</li>
+<li><b>消除协议漂移。</b> prompt.ts 的示例人数上限 20，账单文件为 12 且多“两人平分”。两者都可能有效，预设不可混用。用一份版本化样例生成预设和对应示例，构建时校验并快照对比。将 prompt.ts:14 按行号取规则改为具名常量。已有 Skill 由 build.mjs 生成，勿手改产物。</li>
+<li><b>保留真正的边界。</b> server.ts 的管道顺序与 handler.ts 的纯请求处理便于独立测试。Widget 还接收原始 input，不能因服务端已校验而撤掉客户端校验。保留错误隔离、表达式白名单、节点与深度限制。现有服务端支持 ui 包装，桥接另支持 specs 与文本兜底，先做兼容矩阵再收敛，不能直接删。</li>
+<li><b>暂不换技术栈。</b> build.mjs 已将 React 内联、压缩为 200,020 B HTML，打包不在每次生成路径。重写为原生 DOM、Wasm 或另加服务均不能缩短模型解码。expression.ts:456–463 确实每次解析，只有大卡片交互剖析证明确属瓶颈才考虑卡片内复用，禁止常驻全局缓存。</li></ul>
+<p>实测 initialize.instructions 为 315 B，tools/list.result 为 1,360 B，磁盘 Skill 为 5,248 B。是否同时进入上下文、是否缓存不明。不要把文件大小相加当作每次提示成本。<code>scripts/verify-widget.mjs:141–142</code> 连发 input 与 result，也不能证明真实宿主每次重复渲染。</p></section>
+<section><small>05　/　最小决策实验</small><h2>先用一条真实轨迹证伪，再投入开发</h2>
+<ol><li>在真实 WorkBuddy 复现 README 分摊请求，用同一请求标识关联发送、工具发现、首个参数片段、参数完成、工具收发、资源读取、握手、首个正确画面、首次操作生效及说明结束。记录实际输入输出 token、重试、宿主版本和是否复用。跨进程用宿主单调时钟对齐，只记耗时和类别。缺事件就报告合并段。</li>
+<li>同一会话条件下对照预先给定完整 spec 的直调耗时。若直调仍高于原时长的 1%，这条保留宿主路径无法达标。若宿主不开放直调，用工具调用开始至可操作的阻塞段先做筛查。对模型必经路径，单独计算首个参数出现前不可消除的部分。</li>
+<li>首轮取账单、学习、非模板、自定义近似需求各 5 条配对试跑，冷暖分开，随机交错。包含不同币种、超出人数范围、改科目、无小费、改公式。样本只用于淘汰方案。通过后按真实分布回放，建议每个主要分层至少 200 对，报告 p50/p95 比值、置信区间和所有失败，尾部不稳继续采样。</li>
+<li>同设备、同模型、同配额、同并发、相同缓存策略。比较 CPU 时间、峰值及稳态 RSS、包体、token、调用和网络量，新增成本须由同类删减抵消。用相同操作序列比对规范化树、显示、计算、重置、主题、语言及错误表现。保留现有 23 项，补乱序、早到、模板冲突和边界回归。功能差异、资源超预算或失败率上升即退回原入口。</li></ol>
+<aside><b>验收建议</b>　若目标覆盖所有生成请求，按同一真实流量分别要求 p50、p95 降至基线 1% 以内，分层披露退化，不排除失败样本。若只在确定任务命中，明确标为该子集成绩。尚无真实流量基线，不能给出整体预计倍数。</aside>
+<details><summary>复测附录 · 展开查看本次离线脚本</summary><p>从仓库根目录运行，使用 Node 22.22.1，传入本机 Chromium 可执行路径，Playwright 模块路径按环境调整。以下脚本仅用于复现本机试验，未接入插件。浏览器测试使用模拟父窗口。</p>
+<h3>服务与渲染</h3><pre>const fs=require(&quot;fs&quot;),{spawn}=require(&#x27;child_process&#x27;),{createInterface}=require(&#x27;readline&#x27;),{chromium}=require(&#x27;playwright&#x27;)
+const read=p=&gt;fs.readFileSync(p,&#x27;utf8&#x27;),specs=[&#x27;bill-split&#x27;,&#x27;study-plan&#x27;].map(n=&gt;JSON.parse(read(&#x27;examples/&#x27;+n+&#x27;.json&#x27;))),size=x=&gt;Buffer.byteLength(JSON.stringify(x)),now=()=&gt;performance.now()
+function stat(a){a.sort((a,b)=&gt;a-b);return [.5,.95,1].map(q=&gt;+a[Math.ceil(a.length*q)-1].toFixed(3))}
+;(async()=&gt;{
+let cold=[],res=[],rpc=[[],[]],out=[],html,init
+for(let i=0;i&lt;30;i++){
+let start=now(),p=spawn(process.execPath,[&#x27;plugin/server/server.mjs&#x27;]),lines=createInterface({input:p.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]()
+async function call(method,params){p.stdin.write(JSON.stringify({jsonrpc:&#x27;2.0&#x27;,id:1,method,params})+&#x27;\n&#x27;);let line=(await lines.next()).value,r=JSON.parse(line);if(!r.result||r.result.isError)throw Error(line);return r.result}
+init=await call(&#x27;initialize&#x27;,{});cold.push(now()-start)
+if(i===29){
+console.log(&#x27;instructions&#x27;,Buffer.byteLength(init.instructions),&#x27;tools&#x27;,size(await call(&#x27;tools/list&#x27;)))
+for(let j=0;j&lt;220;j++){
+for(let k=0;k&lt;2;k++){let t=now();out[k]=await call(&#x27;tools/call&#x27;,{name:&#x27;show_ui&#x27;,arguments:{spec:specs[k]}});if(j&gt;=20)rpc[k].push(now()-t)}
+let t=now(),r=await call(&#x27;resources/read&#x27;,{uri:&#x27;ui://intelligent-ui/widget&#x27;});if(j&gt;=20)res.push(now()-t);html=r.contents[0].text;if(!j)console.log(&#x27;resource&#x27;,size(r))
+}}
+p.stdin.end()
+}
+console.log(&#x27;cold&#x27;,stat(cold),&#x27;rpc&#x27;,rpc.map(stat),&#x27;res&#x27;,stat(res),&#x27;args&#x27;,specs.map(spec=&gt;size({spec})),&#x27;results&#x27;,out.map(size))
+let b=await chromium.launch({executablePath:process.argv[2]}),page=await b.newPage()
+console.log(b.version())
+for(let k of [0,1]){
+let a=await page.evaluate(async({html,result,k})=&gt;{
+let data=[],fail=0,check=&#x27;&#x27;
+for(let i=0;i&lt;53;i++){
+let f=document.createElement(&#x27;iframe&#x27;);f.width=680;f.height=740
+let t=performance.now(),h
+let fn=e=&gt;{if(e.source!==f.contentWindow)return;let m=e.data;if(m.method===&#x27;ui/initialize&#x27;){h=performance.now();e.source.postMessage({jsonrpc:&#x27;2.0&#x27;,id:m.id,result:{hostContext:{locale:&#x27;zh&#x27;}}},&#x27;*&#x27;)}if(m.method===&#x27;ui/notifications/initialized&#x27;)e.source.postMessage({jsonrpc:&#x27;2.0&#x27;,method:&#x27;ui/notifications/tool-result&#x27;,params:result},&#x27;*&#x27;)}
+window.addEventListener(&#x27;message&#x27;,fn);f.srcdoc=html;document.body.append(f)
+let ok=await new Promise(resolve=&gt;{function poll(){let d=f.contentDocument;if(d?.querySelector(&#x27;input&#x27;)&amp;&amp;d.body.innerText.includes(k?&#x27;数学&#x27;:&#x27;55&#x27;))resolve(true);else if(performance.now()-t&gt;500)resolve(false);else requestAnimationFrame(poll)}poll()})
+if(!ok)fail++;else if(i&gt;=3)data.push([h-t,performance.now()-t])
+if(i===3){let d=f.contentDocument;d.querySelector(k?&#x27;input&#x27;:&#x27;button&#x27;)?.click();await new Promise(r=&gt;setTimeout(r,50));check=d.body.innerText.slice(0,150)}
+window.removeEventListener(&#x27;message&#x27;,fn);f.remove()
+}
+return {data,fail,check}
+},{html,result:out[k],k});console.log(k,a.fail,a.check,[0,1].map(n=&gt;stat(a.data.map(v=&gt;v[n]))))}
+await b.close()
+})().catch(e=&gt;{console.error(e);process.exit(1)})
+</pre><h3>异步时序对照</h3><pre>const fs=require(&quot;fs&quot;),{spawn}=require(&#x27;child_process&#x27;),{createInterface}=require(&#x27;readline&#x27;),{chromium}=require(&#x27;playwright&#x27;)
+const read=p=&gt;fs.readFileSync(p,&#x27;utf8&#x27;),specs=[&#x27;bill-split&#x27;,&#x27;study-plan&#x27;].map(n=&gt;JSON.parse(read(&#x27;examples/&#x27;+n+&#x27;.json&#x27;))),size=x=&gt;Buffer.byteLength(JSON.stringify(x)),now=()=&gt;performance.now()
+function stat(a){a.sort((a,b)=&gt;a-b);return [.5,.95,1].map(q=&gt;+a[Math.ceil(a.length*q)-1].toFixed(3))}
+;(async()=&gt;{
+let html=read(&#x27;plugin/server/widget.html&#x27;),out=specs.map(spec=&gt;({structuredContent:{spec}}))
+let b=await chromium.launch({executablePath:process.argv[2]}),page=await b.newPage()
+console.log(b.version())
+for(let delay of [0,10]){
+let k=0;let a=await page.evaluate(async({html,result,k,delay})=&gt;{
+let data=[],fail=0,check=&#x27;&#x27;
+for(let i=0;i&lt;103;i++){
+let f=document.createElement(&#x27;iframe&#x27;);f.width=680;f.height=740
+let t=performance.now(),h
+let sent=false;let send=()=&gt;{sent=true;f.contentWindow.postMessage({jsonrpc:&#x27;2.0&#x27;,method:&#x27;ui/notifications/tool-result&#x27;,params:result},&#x27;*&#x27;)};let fn=e=&gt;{if(e.source!==f.contentWindow)return;let m=e.data;if(m.method===&#x27;ui/initialize&#x27;){h=performance.now();e.source.postMessage({jsonrpc:&#x27;2.0&#x27;,id:m.id,result:{hostContext:{locale:&#x27;zh&#x27;}}},&#x27;*&#x27;)}if(m.method===&#x27;ui/notifications/initialized&#x27;)delay?setTimeout(send,delay):send()}
+window.addEventListener(&#x27;message&#x27;,fn);f.srcdoc=html;document.body.append(f)
+let ok=await new Promise(resolve=&gt;{function poll(){let d=f.contentDocument;if(d?.querySelector(&#x27;input&#x27;)&amp;&amp;d.body.innerText.includes(k?&#x27;数学&#x27;:&#x27;55&#x27;))resolve(true);else if(performance.now()-t&gt;500)resolve(false);else requestAnimationFrame(poll)}poll()})
+if(!ok){fail++;let before=f.contentDocument.body.innerText;send();await new Promise(r=&gt;setTimeout(r,80));check+=JSON.stringify([i,sent,before,f.contentDocument.body.innerText.includes(&#x27;55&#x27;)])}else if(i&gt;=3)data.push([h-t,performance.now()-t])
+if(false){let d=f.contentDocument;d.querySelector(k?&#x27;input&#x27;:&#x27;button&#x27;)?.click();await new Promise(r=&gt;setTimeout(r,50));check=d.body.innerText.slice(0,150)}
+window.removeEventListener(&#x27;message&#x27;,fn);f.remove()
+}
+return {data,fail,check}
+},{html,result:out[k],k,delay});console.log(delay,a.fail,a.check,[0,1].map(n=&gt;stat(a.data.map(v=&gt;v[n]))))}
+await b.close()
+})().catch(e=&gt;{console.error(e);process.exit(1)})
+</pre><h3>收到握手后同步交付</h3><pre>const {chromium}=require(&#x27;playwright&#x27;),fs=require(&quot;fs&quot;)
+;(async()=&gt;{
+let b=await chromium.launch({executablePath:process.argv[2]}),p=await b.newPage()
+let spec=JSON.parse(fs.readFileSync(&quot;examples/bill-split.json&quot;))
+console.log(await p.evaluate(async ({html,spec})=&gt;{
+let results=[]
+for(let i=0;i&lt;10;i++){
+let f=document.createElement(&#x27;iframe&#x27;),done
+let start=new Promise(r=&gt;done=r)
+function fn(e){if(e.source===f.contentWindow&amp;&amp;e.data.method===&#x27;ui/initialize&#x27;)done()}
+window.addEventListener(&#x27;message&#x27;,fn);f.srcdoc=html;document.body.append(f);await start
+let send=data=&gt;f.contentWindow.dispatchEvent(new MessageEvent(&#x27;message&#x27;,{data:{jsonrpc:&#x27;2.0&#x27;,...data}}))
+send({id:&#x27;intelligent-ui-init-1&#x27;,result:{hostContext:{locale:&#x27;zh&#x27;}}})
+let push=()=&gt;send({method:&#x27;ui/notifications/tool-result&#x27;,params:{structuredContent:{spec}}})
+push();await new Promise(r=&gt;setTimeout(r,180));let before=f.contentDocument.body.innerText;push();await new Promise(r=&gt;setTimeout(r,80));results.push([before.slice(0,10),f.contentDocument.body.innerText.includes(&#x27;55&#x27;)]);window.removeEventListener(&#x27;message&#x27;,fn);f.remove()
+}
+return results
+},{html:fs.readFileSync(&quot;plugin/server/widget.html&quot;,&quot;utf8&quot;),spec}))
+await b.close()
+})()
+</pre><h3>挂载前极端顺序</h3><pre>const {chromium}=require(&#x27;playwright&#x27;),fs=require(&quot;fs&quot;)
+;(async()=&gt;{
+let b=await chromium.launch({executablePath:process.argv[2]}),p=await b.newPage()
+await p.addInitScript(()=&gt;{document.addEventListener(&#x27;readystatechange&#x27;,()=&gt;{if(document.readyState===&#x27;interactive&#x27;)document.addEventListener(&#x27;DOMContentLoaded&#x27;,()=&gt;{if(window!==parent)parent.onready(window)})})})
+let spec=JSON.parse(fs.readFileSync(&quot;examples/bill-split.json&quot;))
+console.log(await p.evaluate(async ({html,spec})=&gt;{
+let results=[]
+for(let i=0;i&lt;10;i++){
+let f=document.createElement(&#x27;iframe&#x27;),done
+let start=new Promise(r=&gt;done=r)
+function fn(e){}
+window.addEventListener(&#x27;message&#x27;,fn);window.onready=(w)=&gt;{if(w!==f.contentWindow)return
+let send=data=&gt;f.contentWindow.dispatchEvent(new MessageEvent(&#x27;message&#x27;,{data:{jsonrpc:&#x27;2.0&#x27;,...data}}))
+send({id:&#x27;intelligent-ui-init-1&#x27;,result:{hostContext:{locale:&#x27;zh&#x27;}}})
+let push=()=&gt;send({method:&#x27;ui/notifications/tool-result&#x27;,params:{structuredContent:{spec}}})
+push();done(push)};f.srcdoc=html;document.body.append(f);let push=await start;await new Promise(r=&gt;setTimeout(r,180));let before=f.contentDocument.body.innerText;push();await new Promise(r=&gt;setTimeout(r,80));results.push([before.slice(0,10),f.contentDocument.body.innerText.includes(&#x27;55&#x27;)]);window.removeEventListener(&#x27;message&#x27;,fn);f.remove()
+}
+return results
+},{html:fs.readFileSync(&quot;plugin/server/widget.html&quot;,&quot;utf8&quot;),spec}))
+await b.close()
+})()
+</pre></details></section>
+<script>
+function calc(){
+const [t,f,c,r]=['base','fixed','extra','ratio'].map(x=>document.getElementById(x).valueAsNumber)
+const fmt=x=>Number.isFinite(x)?x.toFixed(2):'∞'
+let n=f+c+(t-f)/r
+document.getElementById('answer').textContent=t>0&&f>=0&&f<=t&&c>=0&&r>=1?
+'新耗时 '+fmt(n)+' ms　整体 '+fmt(t/n)+'×　理论上限 '+fmt(t/(f+c))+'×　100× 预算 '+fmt(t/100)+' ms':'请检查输入，保留耗时应介于 0 和原耗时之间。'
+}
+document.addEventListener('input',calc);calc()
+</script></html>

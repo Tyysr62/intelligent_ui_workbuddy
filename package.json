@@ -1,0 +1,29 @@
+{
+  "name": "intelligent-ui-plugin",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Intelligent_UI —— 用于 WorkBuddy 桌面客户端的标准交互卡片插件（Plugin + Skill + MCP Apps）",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node --experimental-strip-types scripts/build.mjs",
+    "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "doctor": "node scripts/doctor.mjs",
+    "check": "npm run build && npm run typecheck && npm test",
+    "preview": "node scripts/preview.mjs",
+    "verify:widget": "node scripts/verify-widget.mjs",
+    "pack": "npm run build && node scripts/pack.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "~18.3.1",
+    "@types/react-dom": "~18.3.0",
+    "esbuild": "^0.27.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "~5.9.3"
+  }
+}

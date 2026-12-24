@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "晚间学习计划",
+  "state": { "math": true, "science": true, "history": false },
+  "elements": [
+    {
+      "type": "checklist",
+      "items": [
+        { "text": "数学练习", "detail": "习题训练", "bind": "math" },
+        { "text": "科学阅读", "detail": "一章精读", "bind": "science" },
+        { "text": "历史复习", "detail": "时间线梳理", "bind": "history" }
+      ]
+    },
+    {
+      "type": "progress",
+      "label": "计划覆盖率",
+      "value": "{{((math ? 1 : 0) + (science ? 1 : 0) + (history ? 1 : 0)) / 3 * 100}}",
+      "max": 100,
+      "tone": "good",
+      "showValue": true
+    },
+    {
+      "type": "chart",
+      "kind": "bar",
+      "labels": ["数学", "科学", "历史"],
+      "series": [
+        {
+          "label": "计划时长",
+          "data": ["{{math ? 2 : 0}}", "{{science ? 2 : 0}}", "{{history ? 1 : 0}}"]
+        }
+      ],
+      "unit": "小时",
+      "height": 150,
+      "showValues": true
+    },
+    {
+      "type": "row",
+      "children": [
+        { "type": "button", "label": "重置", "variant": "subtle", "action": { "reset": true } }
+      ]
+    }
+  ]
+}

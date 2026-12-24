@@ -1,0 +1,17 @@
+{
+  "name": "intelligent-ui-marketplace",
+  "description": "Intelligent_UI 插件市场：用于 WorkBuddy 的智能交互 UI 卡片插件",
+  "owner": {
+    "name": "Intelligent_UI"
+  },
+  "plugins": [
+    {
+      "name": "intelligent-ui-plugin",
+      "description": "Intelligent_UI —— 用于 WorkBuddy 的智能交互卡片插件（滑块试算、表单、指标、图表）",
+      "description_en": "Intelligent_UI — interactive UI cards (sliders, forms, metrics, charts) rendered inline in WorkBuddy",
+      "version": "0.3.0",
+      "source": "./plugin",
+      "license": "MIT"
+    }
+  ]
+}

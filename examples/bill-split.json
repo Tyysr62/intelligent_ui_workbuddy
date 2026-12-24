@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "title": "账单分摊计算器",
+  "state": { "bill": 200, "people": 4, "tip": 10 },
+  "elements": [
+    {
+      "type": "grid",
+      "min": 150,
+      "children": [
+        { "type": "number", "bind": "bill", "label": "账单金额", "min": 0, "step": 1, "unit": "元" },
+        { "type": "slider", "bind": "people", "label": "人数", "min": 1, "max": 12, "step": 1, "unit": "人" },
+        { "type": "slider", "bind": "tip", "label": "小费比例", "min": 0, "max": 30, "step": 1, "unit": "%" }
+      ]
+    },
+    {
+      "type": "grid",
+      "min": 130,
+      "children": [
+        {
+          "type": "metric",
+          "label": "每人应付",
+          "value": "{{round(bill * (1 + tip / 100) / max(people, 1), 2)}}",
+          "unit": "元",
+          "large": true,
+          "tone": "good"
+        },
+        {
+          "type": "metric",
+          "label": "含小费总额",
+          "value": "{{round(bill * (1 + tip / 100), 2)}}",
+          "unit": "元"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "gap": 8,
+      "children": [
+        { "type": "button", "label": "两人平分", "action": { "set": { "people": 2 } } },
+        { "type": "button", "label": "重置", "variant": "subtle", "action": { "reset": true } }
+      ]
+    }
+  ]
+}
