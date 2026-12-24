@@ -1,0 +1,7 @@
+node_modules/
+dist/
+release/
+examples/preview.js
+examples/preview.css
+*.log
+.DS_Store
